@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL Shortener &amp; Rate Limiter API</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --border:#334155; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); padding:28px 16px; }
+    .wrap { max-width:860px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:26px; }
+    .sub { color:var(--muted); margin:0 0 22px; font-size:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:18px; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; }
+    input { flex:1; min-width:190px; padding:11px 12px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--ink); }
+    button { padding:11px 18px; border:0; border-radius:8px; background:var(--accent); color:#0f172a; font-weight:700; cursor:pointer; }
+    #result { margin-top:12px; font-size:14px; color:#7dd3fc; }
+    table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+    th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); }
+    a { color:var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>URL Shortener &amp; Token-Bucket Rate Limiter</h1>
+    <p class="sub">Python Threaded REST API + SQLite Persistence + Base62 Encoding + Rate Limiting | Abhishek Kumar</p>
+
+    <div class="card">
+      <form id="shortenForm" class="row">
+        <input id="urlInput" type="url" placeholder="https://github.com/abhicode45" required />
+        <input id="aliasInput" type="text" placeholder="Optional alias (3-24 chars)" style="max-width:210px;" />
+        <button type="submit">Shorten URL</button>
+      </form>
+      <div id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:16px;">Recent Shortened Links</h2>
+      <table>
+        <thead><tr><th>Short Code</th><th>Destination</th><th>Clicks</th><th>Created (UTC)</th></tr></thead>
+        <tbody id="urlRows"></tbody>
+      </table>
+    </div>
+  </div>
+  <script>
+    async function loadUrls() {
+      const res = await fetch('/api/urls');
+      const data = await res.json();
+      const tbody = document.getElementById('urlRows');
+      tbody.innerHTML = (data.items || []).map(item => `
+        <tr>
+          <td><a href="/${item.short_code}" target="_blank">${item.short_code}</a></td>
+          <td style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.long_url}</td>
+          <td>${item.click_count}</td>
+          <td>${item.created_at}</td>
+        </tr>
+      `).join('');
+    }
+    document.getElementById('shortenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = document.getElementById('urlInput').value.trim();
+      const custom_alias = document.getElementById('aliasInput').value.trim() || undefined;
+      const res = await fetch('/api/shorten', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, custom_alias })
+      });
+      const data = await res.json();
+      const out = document.getElementById('result');
+      if (res.ok) {
+        out.innerHTML = `Created: <a href="/${data.short_code}" target="_blank">${data.short_url}</a> (Remaining quota: ${res.headers.get('X-RateLimit-Remaining')})`;
+        loadUrls();
+      } else {
+        out.textContent = `Error (${res.status}): ${data.message || data.error}`;
+      }
+    });
+    loadUrls();
+  </script>
+</body>
+</html>
